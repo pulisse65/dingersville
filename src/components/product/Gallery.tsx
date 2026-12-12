@@ -77,6 +77,7 @@ export default function Gallery({ images, alt }: { images: string[]; alt: string
                 alt={i === 0 ? alt : `${alt}, photo ${i + 1}`}
                 fill
                 priority={i === 0}
+                fetchPriority={i === 0 ? 'high' : undefined}
                 sizes="(max-width: 1024px) 100vw, 52vw"
                 className={isOnBodyShot(src) ? 'object-cover object-top' : 'object-contain p-[6%] mix-blend-multiply'}
               />

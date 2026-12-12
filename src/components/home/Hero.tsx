@@ -31,6 +31,7 @@ export default function Hero() {
               alt="Dinger Don, the Dingersville gopher, mid-swing in a flat cap"
               fill
               priority
+              fetchPriority="high"
               sizes="(max-width: 1024px) 80vw, 36vw"
               className="object-contain object-bottom px-[4%] pb-[3%] pt-[12%] drop-shadow-[0_12px_0_rgb(32_39_32/0.12)]"
             />

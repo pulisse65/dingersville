@@ -12,7 +12,8 @@ import '../styles/globals.css'
 const display = Fraunces({
   subsets: ['latin'],
   style: ['normal', 'italic'],
-  axes: ['opsz', 'SOFT'],
+  // Optical size only. The SOFT axis nearly doubled both font files for a barely visible effect.
+  axes: ['opsz'],
   display: 'swap',
 })
 

@@ -64,6 +64,7 @@ export default function ProductCard({
             alt={product.name}
             fill
             priority={priority}
+            fetchPriority={priority ? 'high' : undefined}
             sizes={sizes}
             className="object-contain p-[7%] mix-blend-multiply transition-transform duration-reveal ease-club group-hover:scale-[1.03]"
           />

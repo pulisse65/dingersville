@@ -46,6 +46,7 @@ export default function AboutPage() {
                 alt="Dinger Don, the Dingersville gopher mascot"
                 fill
                 priority
+                fetchPriority="high"
                 sizes="(max-width: 1024px) 70vw, 32vw"
                 className="object-contain object-bottom px-[4%] pb-[3%] pt-[12%]"
               />

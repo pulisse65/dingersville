@@ -48,7 +48,7 @@
   h1, h2, h3 {
     font-family: var(--font-display), Georgia, serif;
     font-weight: 500;
-    font-variation-settings: 'SOFT' 50, 'opsz' 144;
+    font-variation-settings: 'opsz' 144;
     text-wrap: balance;
   }
 
@@ -86,7 +86,7 @@
   .display {
     font-family: var(--font-display), Georgia, serif;
     font-weight: 500;
-    font-variation-settings: 'SOFT' 50, 'opsz' 144;
+    font-variation-settings: 'opsz' 144;
   }
 
   /* Underline that draws in from the left on hover/focus. */
