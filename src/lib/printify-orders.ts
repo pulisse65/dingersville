@@ -30,6 +30,7 @@ type CheckoutSession = {
   // Display only, used by the confirmation email.
   amount_total?: number | null
   currency?: string | null
+  total_details?: { amount_shipping?: number | null; amount_tax?: number | null } | null
 }
 
 type ShippingDetails = {
@@ -233,6 +234,12 @@ export function buildOrderConfirmationEmail(session: CheckoutSession, lookupProd
   const firstName = name.split(/\s+/)[0] || name
   const reference = `DING-${session.id!.slice(-8).toUpperCase()}`
   const total = formatMoney(session.amount_total, session.currency)
+  // Shipping and tax are shown only when Stripe charged them.
+  const charged = (cents: number | null | undefined) => (typeof cents === 'number' && cents > 0 ? formatMoney(cents, session.currency) : null)
+  const extras = [
+    { name: 'Shipping', amount: charged(session.total_details?.amount_shipping) },
+    { name: 'Tax', amount: charged(session.total_details?.amount_tax) },
+  ].filter((row): row is { name: string; amount: string } => row.amount !== null)
   const shipping = shippingDetails(session)
   const address = shipping?.address
   const addressLines = [
@@ -248,6 +255,7 @@ export function buildOrderConfirmationEmail(session: CheckoutSession, lookupProd
     "That's a dinger. Thanks for your Dingersville order. We received your payment and order details.",
     '',
     `Order reference: ${reference}`,
+    ...extras.map(row => `${row.name}: ${row.amount}`),
     ...(total ? [`Total paid: ${total}`] : []),
     '',
     'Your order:',
@@ -279,6 +287,9 @@ export function buildOrderConfirmationEmail(session: CheckoutSession, lookupProd
 <td valign="top" align="right" style="padding:16px 0 16px 12px;border-top:1px solid ${EMAIL.line};white-space:nowrap;"><p style="${body}">${linePrice ? escapeHtml(linePrice) : ''}</p></td>
 </tr>`
   }).join('')
+
+  const extraRows = extras.map(row => `<tr><td colspan="2" style="padding:12px 0;border-top:1px solid ${EMAIL.line};"><p style="${label}">${row.name}</p></td>
+<td align="right" style="padding:12px 0 12px 12px;border-top:1px solid ${EMAIL.line};white-space:nowrap;"><p style="${body}">${escapeHtml(row.amount)}</p></td></tr>`).join('')
 
   const totalRow = total
     ? `<tr><td colspan="2" style="padding:16px 0;border-top:1px solid ${EMAIL.line};"><p style="${label}">Total paid</p></td>
@@ -330,7 +341,7 @@ export function buildOrderConfirmationEmail(session: CheckoutSession, lookupProd
 
 <tr><td style="padding:24px 32px 0 32px;">
 <p style="${label}padding-bottom:10px;">Your order</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${itemRows}${totalRow}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${itemRows}${extraRows}${totalRow}
 <tr><td colspan="3" style="border-top:1px solid ${EMAIL.line};font-size:0;line-height:0;">&nbsp;</td></tr></table>
 </td></tr>
 

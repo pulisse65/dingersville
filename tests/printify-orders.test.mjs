@@ -270,3 +270,20 @@ test('the confirmation email shows the reference, items and address, and survive
   const unsafe = buildOrderConfirmationEmail(paidSession, id => ({ ...findProduct(id), image: 'javascript:alert(1)' }))
   assert.doesNotMatch(unsafe.html, /javascript:/)
 })
+
+test('the confirmation email lists shipping and tax only when they were charged', () => {
+  const charged = buildOrderConfirmationEmail(
+    { ...paidSession, amount_total: 6936, currency: 'usd', total_details: { amount_shipping: 479, amount_tax: 459 } },
+    findProduct,
+  )
+  assert.match(charged.html, /Shipping<\/p>[\s\S]*\$4\.79/)
+  assert.match(charged.html, /Tax<\/p>[\s\S]*\$4\.59/)
+  assert.match(charged.text, /Shipping: \$4\.79\nTax: \$4\.59\nTotal paid: \$69\.36/)
+
+  const none = buildOrderConfirmationEmail(
+    { ...paidSession, amount_total: 5998, currency: 'usd', total_details: { amount_shipping: 0, amount_tax: 0 } },
+    findProduct,
+  )
+  assert.doesNotMatch(none.text, /Shipping:|Tax:/)
+  assert.doesNotMatch(none.html, />Shipping<\/p>|>Tax<\/p>/)
+})
