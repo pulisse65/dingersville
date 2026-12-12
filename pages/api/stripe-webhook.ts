@@ -3,7 +3,7 @@ import Stripe from 'stripe'
 import { byId } from '@/lib/products'
 import { shouldFulfillCheckout } from '@/lib/stripe-webhook-guards'
 import {
-  assertManualPrintifyApprovalMode,
+  assertPrintifyApprovalMode,
   createPrintifyOrder,
   fulfillCheckoutSession,
   sendOrderConfirmationEmail,
@@ -111,10 +111,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(500).json({ error: 'Fulfillment is not configured' })
     }
     try {
-      assertManualPrintifyApprovalMode(process.env.PRINTIFY_ORDER_APPROVAL_MODE)
+      assertPrintifyApprovalMode(process.env.PRINTIFY_ORDER_APPROVAL_MODE)
     } catch (err) {
       console.error(err instanceof Error ? err.message : 'Printify approval mode is not confirmed')
-      return res.status(500).json({ error: 'Printify order approval must be set to Manual first' })
+      return res.status(500).json({ error: 'Printify order approval mode is not configured' })
     }
 
     // Progress is kept on the PaymentIntent, so a redelivered event skips whatever
