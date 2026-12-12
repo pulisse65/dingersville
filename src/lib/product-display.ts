@@ -47,3 +47,59 @@ export function matchesSearch(haystack: string[], query: string): boolean {
   const text = haystack.join(' ').toLowerCase()
   return words.every(word => text.includes(word))
 }
+
+export type ParsedDescription = {
+  /** Opening prose, one entry per paragraph. */
+  intro: string[]
+  /** Headed bullet lists from the supplier copy, e.g. "Product features", "Care instructions". */
+  sections: Array<{ title: string; items: string[] }>
+}
+
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&nbsp;': ' ', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>' }
+
+/**
+ * Turns synced supplier descriptions (plain text with <br/> tags and "- " bullets,
+ * often cut off mid-sentence at a length limit) into clean paragraphs and lists.
+ * Nothing is added: a line that was cut off is dropped rather than completed.
+ */
+export function parseDescription(description: string): ParsedDescription {
+  const text = String(description ?? '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&(?:amp|nbsp|quot|#39|lt|gt);/g, entity => ENTITIES[entity] ?? entity)
+    .replace(/\t+/g, ' ')
+    .trim()
+
+  // Supplier copy that hit the length limit ends in ".." or "..." mid-thought.
+  const truncated = /[^.]\.{2,3}$/.test(text)
+  const lines = text.split('\n').map(line => line.trim()).filter(Boolean)
+  if (truncated && lines.length) {
+    const last = lines[lines.length - 1].replace(/\.{2,3}$/, '')
+    if (last.startsWith('- ')) {
+      lines.pop()
+    } else {
+      const sentenceEnd = Math.max(last.lastIndexOf('. '), last.lastIndexOf('! '), last.lastIndexOf('? '))
+      if (sentenceEnd > 0) lines[lines.length - 1] = last.slice(0, sentenceEnd + 1)
+      else lines.pop()
+    }
+  }
+
+  const result: ParsedDescription = { intro: [], sections: [] }
+  lines.forEach((line, index) => {
+    if (line.startsWith('- ')) {
+      if (!result.sections.length) result.sections.push({ title: 'Details', items: [] })
+      result.sections[result.sections.length - 1].items.push(line.slice(2).trim())
+      return
+    }
+    const next = lines[index + 1]
+    if (line.length <= 40 && next?.startsWith('- ')) {
+      result.sections.push({ title: line.replace(/:$/, ''), items: [] })
+      return
+    }
+    // A heading whose list was cut off entirely leaves nothing to show.
+    if (truncated && !next && line.length <= 40 && !/[.!?]$/.test(line)) return
+    result.intro.push(line)
+  })
+  result.sections = result.sections.filter(section => section.items.length > 0)
+  return result
+}

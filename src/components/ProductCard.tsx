@@ -11,15 +11,22 @@ export default function ProductCard({
   product,
   priority = false,
   sizes = '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw',
+  headingLevel: Heading = 'h3',
+  showCollection = true,
   className,
 }: {
   product: Product
   priority?: boolean
   sizes?: string
+  /** Match the page outline: h2 directly under a page h1, h3 inside a titled section. */
+  headingLevel?: 'h2' | 'h3'
+  /** Hide the collection label where the page already says which collection this is. */
+  showCollection?: boolean
   className?: string
 }) {
   const { primary, secondary } = cardImages(product)
   const collection = collectionForProduct(product.id)
+  const colorCount = product.colors?.length ?? 0
   // The alternate photo is only fetched once someone actually hovers or focuses the card.
   const [wantsSecondary, setWantsSecondary] = useState(false)
 
@@ -54,14 +61,15 @@ export default function ProductCard({
             />
           )}
         </div>
-        <div className="mt-3.5 flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            {collection && <p className="eyebrow mb-1.5 text-muted">{collection.name}</p>}
-            <h3 className="font-body text-[0.9375rem] font-medium leading-snug text-ink">
+        <div className="mt-3.5">
+          {collection && showCollection && <p className="eyebrow mb-2 text-muted">{collection.name}</p>}
+          <div className="flex items-start justify-between gap-3">
+            <Heading className="min-w-0 font-body text-[0.9375rem] font-medium leading-snug text-ink">
               <span className="link-underline pb-0.5">{product.name}</span>
-            </h3>
+            </Heading>
+            <Price cents={product.priceCents} className="shrink-0 text-[0.9375rem] font-medium text-ink" />
           </div>
-          <Price cents={product.priceCents} className="shrink-0 text-[0.9375rem] font-medium text-ink" />
+          {colorCount > 1 && <p className="mt-1 text-sm text-muted">{colorCount} colors</p>}
         </div>
       </Link>
     </article>

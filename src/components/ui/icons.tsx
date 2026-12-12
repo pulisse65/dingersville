@@ -43,3 +43,15 @@ export const Check = (props: IconProps) => (
 export const FlagBag = (props: IconProps) => (
   <svg {...base} {...props}><path d="M8 21V3.5m0 0c2.4-1.3 4.6-1.3 6.6 0 1.5.9 2.8.9 4.4 0v7.2c-1.6.9-2.9.9-4.4 0-2-1.3-4.2-1.3-6.6 0M5 21h6" /></svg>
 )
+export const Zoom = (props: IconProps) => (
+  <svg {...base} {...props}><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5M11 8.5v5M8.5 11h5" /></svg>
+)
+export const ChevronLeft = (props: IconProps) => (
+  <svg {...base} {...props}><path d="m14.5 6-6 6 6 6" /></svg>
+)
+export const ChevronRight = (props: IconProps) => (
+  <svg {...base} {...props}><path d="m9.5 6 6 6-6 6" /></svg>
+)
+export const Sliders = (props: IconProps) => (
+  <svg {...base} {...props}><path d="M4 7h9m4 0h3M4 17h3m4 0h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>
+)

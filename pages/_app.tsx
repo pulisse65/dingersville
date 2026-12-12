@@ -5,6 +5,7 @@ import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import { SITE, absoluteUrl } from '@/lib/site'
 import { CartProvider } from '@/lib/cart'
+import { BagUIProvider } from '@/lib/bag-ui'
 import '../styles/globals.css'
 
 const display = Fraunces({
@@ -22,6 +23,7 @@ const body = DM_Sans({
 export default function App({ Component, pageProps }: AppProps) {
   return (
     <CartProvider>
+      <BagUIProvider>
       {/* Set on :root so portals and drawers outside the page tree inherit the fonts. */}
       <style jsx global>{`
         :root {
@@ -53,6 +55,7 @@ export default function App({ Component, pageProps }: AppProps) {
         <Component {...pageProps} />
       </main>
       <Footer />
+      </BagUIProvider>
     </CartProvider>
   )
 }
