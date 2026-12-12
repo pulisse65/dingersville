@@ -4,16 +4,8 @@ export const SITE = {
   description: 'Fun, colorful golf apparel for players who care about the game but not the dress code.',
   domain: 'dingersville.com',
   ogImage: '/og-image.png',
+  // The mailbox that actually exists: order emails and the contact form use it.
+  supportEmail: 'support@dingersville.com',
 }
 
-export const NAV_LINKS = [
-  { href: '/', label: 'Home' },
-  { href: '/shop', label: 'Shop' },
-  { href: '/about', label: 'About' },
-  { href: '/contact', label: 'Contact' },
-]
-
-export const CTA_BUTTON = {
-  label: 'Shop the Collection',
-  href: '/shop',
-}
+export const absoluteUrl = (path = '/') => `https://${SITE.domain}${path === '/' ? '' : path}`

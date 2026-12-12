@@ -6,7 +6,7 @@ export default function Document() {
       <Head>
         <link rel="preconnect" href="https://images-api.printify.com" />
       </Head>
-      <body className="bg-white antialiased">
+      <body className="bg-cream text-ink antialiased">
         <Main />
         <NextScript />
       </body>

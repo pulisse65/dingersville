@@ -1,98 +1,143 @@
-'use client'
-
-import Link from 'next/link'
 import Image from 'next/image'
+import Link from 'next/link'
+import { useRouter } from 'next/router'
+import { useCallback, useEffect, useState } from 'react'
+import { useBagUI } from '@/lib/bag-ui'
 import { useCart } from '@/lib/cart'
-import { useEffect, useState } from 'react'
+import { cn } from '@/lib/utils'
+import MobileMenu from './nav/MobileMenu'
+import SearchOverlay from './nav/SearchOverlay'
+import { PRIMARY_LINKS, isCurrent } from './nav/links'
+import { FlagBag, Menu, Search } from './ui/icons'
 
 export default function Navbar() {
   const { itemCount } = useCart()
+  const { openBag, isOpen: bagOpen } = useBagUI()
+  const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [compact, setCompact] = useState(false)
 
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+  const closeSearch = useCallback(() => setSearchOpen(false), [])
+
+  // The header is fixed and a spacer below it holds its full height, so
+  // shrinking it on scroll never moves the page content.
   useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
-    }
-    document.addEventListener('keydown', closeOnEscape)
-    return () => document.removeEventListener('keydown', closeOnEscape)
+    const onScroll = () => setCompact(window.scrollY > 24)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  const closeMenu = () => setMenuOpen(false)
+  useEffect(() => {
+    const closeAll = () => {
+      setMenuOpen(false)
+      setSearchOpen(false)
+    }
+    router.events.on('routeChangeStart', closeAll)
+    return () => router.events.off('routeChangeStart', closeAll)
+  }, [router.events])
+
+  const iconButton = 'inline-flex h-11 w-11 items-center justify-center rounded-full text-ink transition-colors duration-fast hover:bg-ink/[0.06]'
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-gray-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        {/* Logo: mascot mark + wordmark */}
-        <Link href="/" className="flex items-center gap-2.5" onClick={closeMenu}>
-          <Image
-            src="/brand/dinger-don-nav.png"
-            alt=""
-            width={36}
-            height={36}
-            className="rounded-lg object-contain"
-          />
-          <span className="font-brand text-xl text-gray-900">Dingersville</span>
-        </Link>
+    <>
+      <header
+        className={cn(
+          'fixed inset-x-0 top-0 z-50 border-b bg-cream/90 backdrop-blur-md transition-[border-color,box-shadow] duration-base ease-club',
+          compact ? 'border-line shadow-[0_1px_0_rgb(32_39_32/0.03)]' : 'border-transparent',
+        )}
+      >
+        <div
+          className={cn(
+            'mx-auto grid w-full max-w-site grid-cols-[1fr_auto_1fr] items-center px-gutter transition-[height] duration-base ease-club',
+            compact ? 'h-14' : 'h-header',
+          )}
+        >
+          {/* Left: desktop links, or the menu button on small screens */}
+          <div className="flex items-center">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              className={cn(iconButton, '-ml-2.5 lg:hidden')}
+              aria-label="Open menu"
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              aria-controls="mobile-menu"
+            >
+              <Menu className="h-6 w-6" />
+            </button>
+            <nav aria-label="Primary" className="hidden lg:block">
+              <ul className="flex items-center gap-7 xl:gap-9">
+                {PRIMARY_LINKS.map(link => (
+                  <li key={link.href}>
+                    <Link
+                      href={link.href}
+                      aria-current={isCurrent(link.href, router.asPath) ? 'page' : undefined}
+                      className="link-underline inline-flex min-h-11 items-center whitespace-nowrap pb-0.5 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-ink"
+                      style={{ backgroundPosition: '0 calc(50% + 0.75rem)' }}
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </div>
 
-        {/* Desktop nav */}
-        <nav className="hidden items-center gap-8 md:flex" aria-label="Primary navigation">
-          <Link href="/shop" className="text-sm font-medium text-gray-600 hover:text-brand-orange transition-colors">Shop</Link>
-          <Link href="/about" className="text-sm font-medium text-gray-600 hover:text-brand-orange transition-colors">About</Link>
-          <Link href="/contact" className="text-sm font-medium text-gray-600 hover:text-brand-orange transition-colors">Contact</Link>
-        </nav>
-
-        <div className="flex items-center gap-3">
-          <Link
-            href="/cart"
-            className="relative inline-flex min-h-11 items-center rounded-full bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200 transition-colors"
-            onClick={closeMenu}
-          >
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 21h12M9 21V4m0 0c2.2-1.6 4.4-1.6 6.6 0C17.2 5.2 18 5.2 19 4v7c-1 .9-1.8.9-3.4 0C13.4 9.4 11.2 9.4 9 11" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 21h8" />
-            </svg>
-            <span className="ml-1.5">{itemCount > 0 ? String(itemCount) : 'Bag'}</span>
-            {itemCount > 0 && (
-              <span className="absolute -right-2.5 top-1/2 -translate-y-1/2 h-5 w-5 rounded-full bg-brand-orange text-white text-[10px] font-bold flex items-center justify-center" aria-label={`${itemCount} items in bag`}>
-                {itemCount > 9 ? '9+' : itemCount}
-              </span>
-            )}
+          {/* Centre: wordmark */}
+          <Link href="/" className="group flex items-center gap-2.5 justify-self-center" aria-label="Dingersville home">
+            <Image
+              src="/brand/dinger-don-nav.png"
+              alt=""
+              width={40}
+              height={40}
+              className={cn('object-contain transition-[width,height,transform] duration-base ease-club group-hover:-rotate-6', compact ? 'h-8 w-8' : 'h-10 w-10')}
+            />
+            <span className={cn('display font-semibold tracking-[-0.03em] text-ink transition-[font-size] duration-base ease-club', compact ? 'text-xl' : 'text-[1.625rem]')}>
+              Dingersville
+            </span>
           </Link>
 
-          {/* Functional mobile menu button */}
-          <button
-            type="button"
-            onClick={() => setMenuOpen(open => !open)}
-            className="inline-flex min-h-11 items-center rounded-full border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:border-brand-orange hover:text-brand-orange transition-colors md:hidden"
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-            aria-expanded={menuOpen}
-            aria-controls="mobile-navigation"
-          >
-            {menuOpen ? (
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            ) : (
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-              </svg>
-            )}
-            <span className="ml-2">{menuOpen ? 'Close' : 'Menu'}</span>
-          </button>
+          {/* Right: search and bag */}
+          <div className="flex items-center justify-self-end">
+            <button type="button" onClick={() => setSearchOpen(true)} className={iconButton} aria-label="Search" aria-haspopup="dialog" aria-expanded={searchOpen}>
+              <Search className="h-[1.375rem] w-[1.375rem]" />
+            </button>
+            <Link
+              href="/cart"
+              onClick={event => {
+                // On the bag page itself, or with a modifier key, behave as a normal link.
+                if (router.pathname === '/cart' || event.metaKey || event.ctrlKey || event.shiftKey) return
+                event.preventDefault()
+                openBag()
+              }}
+              aria-haspopup={router.pathname === '/cart' ? undefined : 'dialog'}
+              aria-expanded={router.pathname === '/cart' ? undefined : bagOpen}
+              className={cn(iconButton, 'relative -mr-2.5 w-auto gap-2 px-2.5')}
+              aria-label={itemCount > 0 ? `Shopping bag, ${itemCount} ${itemCount === 1 ? 'item' : 'items'}` : 'Shopping bag, empty'}
+            >
+              <FlagBag className="h-6 w-6" />
+              <span className="hidden text-[0.75rem] font-semibold uppercase tracking-[0.14em] sm:inline">Bag</span>
+              {itemCount > 0 && (
+                <span
+                  key={itemCount}
+                  aria-hidden="true"
+                  className="inline-flex h-5 min-w-5 animate-bump items-center justify-center rounded-full bg-orange px-1 text-[0.6875rem] font-bold tabular-nums text-ink"
+                >
+                  {itemCount > 99 ? '99+' : itemCount}
+                </span>
+              )}
+            </Link>
+          </div>
         </div>
-      </div>
+      </header>
+      {/* Reserves the header's full height in the page flow. */}
+      <div aria-hidden="true" className="h-header" />
 
-      {/* Mobile nav drawer */}
-      <div
-        id="mobile-navigation"
-        className={`${menuOpen ? 'block' : 'hidden'} border-t border-gray-200 bg-brand-cream md:hidden`}
-      >
-        <nav className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-3 sm:px-6" aria-label="Mobile navigation">
-          <Link href="/shop" onClick={closeMenu} className="min-h-11 rounded-lg px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-white hover:text-brand-orange transition-colors">Shop</Link>
-          <Link href="/about" onClick={closeMenu} className="min-h-11 rounded-lg px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-white hover:text-brand-orange transition-colors">About</Link>
-          <Link href="/contact" onClick={closeMenu} className="min-h-11 rounded-lg px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-white hover:text-brand-orange transition-colors">Contact</Link>
-        </nav>
-      </div>
-    </header>
+      <MobileMenu open={menuOpen} onClose={closeMenu} asPath={router.asPath} />
+      <SearchOverlay open={searchOpen} onClose={closeSearch} />
+    </>
   )
 }
