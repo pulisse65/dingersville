@@ -111,9 +111,8 @@ export default function CartPage() {
                         </div>
                         <div className="flex items-center gap-2">
                           <button
-                            onClick={() => setQty(item, item.qty - 1)}
-                            disabled={item.qty <= 1}
-                            aria-label={`Decrease ${product.name} quantity`}
+                            onClick={() => (item.qty <= 1 ? removeFromCart(item) : setQty(item, item.qty - 1))}
+                            aria-label={item.qty <= 1 ? `Remove ${product.name} from bag` : `Decrease ${product.name} quantity`}
                             className="min-h-11 min-w-11 rounded-md border border-gray-300 p-1 text-lg text-gray-500 hover:border-brand-orange hover:text-brand-orange disabled:opacity-40"
                           >
                             −
@@ -131,8 +130,12 @@ export default function CartPage() {
                       </div>
                       <button
                         onClick={() => removeFromCart(item)}
-                        className="mt-2 text-sm text-gray-500 hover:text-red-600 transition-colors"
+                        aria-label={`Remove ${product.name} from bag`}
+                        className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 transition-colors hover:border-red-600 hover:text-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
                       >
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5h6v2m-7 0 1 12h6l1-12M10 11v5m4-5v5" />
+                        </svg>
                         Remove
                       </button>
                     </div>
@@ -165,6 +168,11 @@ export default function CartPage() {
                   'Checkout'
                 )}
               </button>
+              {checkoutError && (
+                <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  We couldn&apos;t start checkout. {checkoutError}
+                </p>
+              )}
               <Link
                 href="/shop"
                 className="mt-3 block w-full text-center text-sm font-medium text-gray-700 hover:text-brand-orange transition-colors"
