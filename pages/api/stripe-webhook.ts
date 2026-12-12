@@ -145,10 +145,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         console.error(`Order confirmation email failed for Checkout Session ${session.id}:`, result.emailError)
       }
     } catch (err) {
-      console.error(`Checkout fulfillment failed for ${session.id}:`, err instanceof Error ? err.message : 'unknown error')
+      const reason = (err instanceof Error ? err.message : 'unknown error').slice(0, 300)
+      console.error(`Checkout fulfillment failed for ${session.id}:`, reason)
       // Safe to retry: the ledger and Printify's duplicate-external_id 409 both
       // resolve a retry to the existing order instead of creating a second one.
-      return res.status(500).json({ error: 'Fulfillment failed; retry is safe' })
+      // The reason is returned as well as logged: this point is only reached by a
+      // signature-verified request, so the only reader is the Stripe Dashboard's
+      // delivery view, which is where a failed order gets diagnosed.
+      return res.status(500).json({ error: 'Fulfillment failed; retry is safe', reason })
     }
   }
 

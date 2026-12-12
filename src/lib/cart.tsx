@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useReducer, useEffect, useCallback, ReactNode } from 'react'
+import { createContext, useContext, useReducer, useEffect, useCallback, useRef, ReactNode } from 'react'
 import { byId } from './products'
 import { getVariantAttributes, getVariantForSelection, hasVariantSelectionOptions } from './product-variants'
 
@@ -22,6 +22,7 @@ type CartAction =
   | { type: 'REMOVE_LINE'; item: LineItem }
   | { type: 'SET_QTY'; item: LineItem; qty: number }
   | { type: 'CLEAR' }
+  | { type: 'HYDRATE'; items: LineItem[] }
 
 function cartReducer(state: CartState, action: CartAction): CartState {
   switch (action.type) {
@@ -46,6 +47,8 @@ function cartReducer(state: CartState, action: CartAction): CartState {
     }
     case 'CLEAR':
       return []
+    case 'HYDRATE':
+      return action.items
     default:
       return state
   }
@@ -116,7 +119,7 @@ const CartContext = createContext<CartContextValue | null>(null)
 export function CartProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(cartReducer, [])
 
-  // Hydrate from localStorage on mount (client only)
+  // Restore the saved bag once, after mount (client only).
   useEffect(() => {
     try {
       const raw = localStorage.getItem(CART_STORAGE_KEY)
@@ -125,16 +128,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
         const valid = Array.isArray(parsed)
           ? parsed.map(normalizeStoredItem).filter((item): item is LineItem => item !== null)
           : []
-        if (valid.length) dispatch({ type: 'CLEAR' })
-        valid.forEach(item => dispatch({ type: 'ADD', item }))
+        if (valid.length) dispatch({ type: 'HYDRATE', items: valid })
       }
     } catch {
       // ignore corrupt storage
     }
   }, [])
 
-  // Persist to localStorage on change
+  // Save on change. The first run is skipped: it would write the still-empty
+  // initial state over the saved bag before the restore above has rendered.
+  const hasPersisted = useRef(false)
   useEffect(() => {
+    if (!hasPersisted.current) {
+      hasPersisted.current = true
+      return
+    }
     try {
       localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state))
     } catch {
@@ -155,6 +163,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const clearCart = useCallback(() => {
+    // Empty the saved copy immediately, not only the in-memory state. A page that
+    // clears on mount (the checkout success page) runs before the restore effect
+    // above; without this the restore would bring the purchased items back.
+    try {
+      localStorage.removeItem(CART_STORAGE_KEY)
+    } catch {
+      // ignore storage errors
+    }
     dispatch({ type: 'CLEAR' })
   }, [])
 
