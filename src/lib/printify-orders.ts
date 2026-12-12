@@ -5,6 +5,9 @@ export type FulfillmentProduct = {
   name: string
   printifyId: string
   variants?: Array<{ id: string; title: string }>
+  // Display only, used by the confirmation email. Fulfillment never reads these.
+  image?: string
+  priceCents?: number
 }
 
 export type ProductLookup = (id: string) => FulfillmentProduct | undefined
@@ -24,6 +27,9 @@ type CheckoutSession = {
   // webhook endpoint's API version, not this code's SDK version, so accept both.
   collected_information?: { shipping_details?: ShippingDetails | null } | null
   metadata?: { items?: string | null } | null
+  // Display only, used by the confirmation email.
+  amount_total?: number | null
+  currency?: string | null
 }
 
 type ShippingDetails = {
@@ -52,6 +58,8 @@ type ResolvedItem = {
   quantity: number
   productName: string
   variantTitle: string
+  image?: string
+  unitPriceCents?: number
 }
 
 export type PrintifyOrderPayload = {
@@ -122,6 +130,8 @@ function resolveCheckoutItems(session: CheckoutSession, lookupProduct: ProductLo
       quantity,
       productName: product.name,
       variantTitle: variant.title,
+      image: product.image,
+      unitPriceCents: product.priceCents,
     }
   })
 }
@@ -182,30 +192,175 @@ const escapeHtml = (value: string) =>
     "'": '&#39;',
   })[character] || character)
 
+// ---- Order confirmation email ------------------------------------------------
+// Presentation only. Everything below builds strings from an order that has
+// already been validated; it must never throw, because the email is built
+// before the Printify order is placed.
+
+const SITE_URL = 'https://dingersville.com'
+const SUPPORT_EMAIL = 'support@dingersville.com'
+
+// Brand colours, matching styles/globals.css. Email clients need literal values.
+const EMAIL = {
+  cream: '#F7F4E9',
+  surface: '#FFFDF7',
+  fairway: '#244B38',
+  gold: '#E5B94E',
+  ink: '#202720',
+  muted: '#687268',
+  line: '#DDDCD1',
+  orange: '#F47B20',
+  orangeDeep: '#B4500B',
+  serif: "Georgia, 'Times New Roman', Times, serif",
+  sans: "'Helvetica Neue', Helvetica, Arial, sans-serif",
+}
+
+function formatMoney(cents: number | null | undefined, currency: string | null | undefined): string | null {
+  if (typeof cents !== 'number' || !Number.isFinite(cents)) return null
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: (currency || 'usd').toUpperCase() }).format(cents / 100)
+  } catch {
+    return null
+  }
+}
+
+const isHttpsUrl = (value: string | undefined): value is string => typeof value === 'string' && /^https:\/\//i.test(value)
+
 export function buildOrderConfirmationEmail(session: CheckoutSession, lookupProduct: ProductLookup) {
   const items = resolveCheckoutItems(session, lookupProduct)
   const to = customerEmail(session)
   const name = customerName(session)
-  const reference = session.id!.slice(-8).toUpperCase()
-  const orderRows = items.map(item => `${item.productName} — ${item.variantTitle} × ${item.quantity}`)
+  const firstName = name.split(/\s+/)[0] || name
+  const reference = `DING-${session.id!.slice(-8).toUpperCase()}`
+  const total = formatMoney(session.amount_total, session.currency)
+  const shipping = shippingDetails(session)
+  const address = shipping?.address
+  const addressLines = [
+    shipping?.name ?? name,
+    address?.line1,
+    address?.line2,
+    [address?.city, [address?.state, address?.postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+  ].filter((line): line is string => Boolean(line && line.trim()))
+
   const text = [
-    `Hi ${name},`,
+    `Hi ${firstName},`,
     '',
-    'Thanks for your Dingersville order. We received your payment and order details.',
+    "That's a dinger. Thanks for your Dingersville order. We received your payment and order details.",
     '',
-    ...orderRows,
+    `Order reference: ${reference}`,
+    ...(total ? [`Total paid: ${total}`] : []),
     '',
-    `Order reference: DING-${reference}`,
-    'Questions? Contact support@dingersville.com.',
+    'Your order:',
+    ...items.map(item => `- ${item.productName} — ${item.variantTitle} × ${item.quantity}`),
+    '',
+    ...(address?.line1 ? ['Shipping to:', ...addressLines, ''] : []),
+    "Everything is made to order. We'll get yours made and send it to the address above.",
+    '',
+    `Questions? Reply to this email or write to ${SUPPORT_EMAIL} with your order reference.`,
+    '',
+    'Dingersville',
+    SITE_URL,
   ].join('\n')
-  const htmlRows = items.map(item =>
-    `<li>${escapeHtml(item.productName)} — ${escapeHtml(item.variantTitle)} &times; ${item.quantity}</li>`,
-  ).join('')
-  const html = `<div style="font-family:Arial,sans-serif;color:#273238;max-width:600px;margin:0 auto;padding:24px"><h1 style="color:#4c286f">Dingersville order received</h1><p>Hi ${escapeHtml(name)},</p><p>Thanks for your order. We received your payment and order details.</p><ul>${htmlRows}</ul><p>Order reference: <strong>DING-${reference}</strong></p><p>Questions? Email <a href="mailto:support@dingersville.com">support@dingersville.com</a>.</p></div>`
+
+  const label = `margin:0;font-family:${EMAIL.sans};font-size:11px;line-height:16px;letter-spacing:1.5px;text-transform:uppercase;color:${EMAIL.muted};`
+  const body = `margin:0;font-family:${EMAIL.sans};font-size:15px;line-height:24px;color:${EMAIL.ink};`
+
+  const itemRows = items.map(item => {
+    const linePrice = typeof item.unitPriceCents === 'number' ? formatMoney(item.unitPriceCents * item.quantity, session.currency) : null
+    const picture = isHttpsUrl(item.image)
+      ? `<img src="${escapeHtml(item.image)}" width="72" height="72" alt="" style="display:block;width:72px;height:72px;border:1px solid ${EMAIL.line};background:#FFFFFF;object-fit:contain;">`
+      : `<div style="width:72px;height:72px;border:1px solid ${EMAIL.line};background:#FFFFFF;"></div>`
+    return `<tr>
+<td width="72" valign="top" style="padding:16px 0;border-top:1px solid ${EMAIL.line};">${picture}</td>
+<td valign="top" style="padding:16px 0 16px 16px;border-top:1px solid ${EMAIL.line};">
+<p style="${body}font-weight:bold;">${escapeHtml(item.productName)}</p>
+<p style="${body}font-size:14px;line-height:22px;color:${EMAIL.muted};">${escapeHtml(item.variantTitle)} &middot; Qty ${item.quantity}</p>
+</td>
+<td valign="top" align="right" style="padding:16px 0 16px 12px;border-top:1px solid ${EMAIL.line};white-space:nowrap;"><p style="${body}">${linePrice ? escapeHtml(linePrice) : ''}</p></td>
+</tr>`
+  }).join('')
+
+  const totalRow = total
+    ? `<tr><td colspan="2" style="padding:16px 0;border-top:1px solid ${EMAIL.line};"><p style="${label}">Total paid</p></td>
+<td align="right" style="padding:16px 0 16px 12px;border-top:1px solid ${EMAIL.line};white-space:nowrap;"><p style="margin:0;font-family:${EMAIL.serif};font-size:22px;line-height:28px;color:${EMAIL.ink};">${escapeHtml(total)}</p></td></tr>`
+    : ''
+
+  const shipTo = address?.line1
+    ? `<tr><td style="padding:24px 32px 0 32px;">
+<p style="${label}padding-bottom:6px;">Shipping to</p>
+<p style="${body}">${addressLines.map(line => escapeHtml(line)).join('<br>')}</p>
+</td></tr>`
+    : ''
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
+<title>Your Dingersville order ${reference}</title>
+</head>
+<body style="margin:0;padding:0;background-color:${EMAIL.cream};">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${EMAIL.cream};">That&#39;s a dinger. We&#39;ve got your order, ${escapeHtml(firstName)}. Reference ${reference}.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${EMAIL.cream}" style="background-color:${EMAIL.cream};">
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:${EMAIL.surface};border:1px solid ${EMAIL.line};">
+
+<tr><td bgcolor="${EMAIL.fairway}" style="background-color:${EMAIL.fairway};padding:22px 32px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td valign="middle" style="padding-right:12px;"><a href="${SITE_URL}" style="text-decoration:none;"><img src="${SITE_URL}/brand/dinger-don-nav.png" width="44" height="44" alt="" style="display:block;width:44px;height:44px;border:0;"></a></td>
+<td valign="middle"><a href="${SITE_URL}" style="text-decoration:none;font-family:${EMAIL.serif};font-size:26px;line-height:30px;color:${EMAIL.cream};">Dingersville</a>
+<p style="margin:2px 0 0 0;font-family:${EMAIL.sans};font-size:10px;line-height:14px;letter-spacing:2px;text-transform:uppercase;color:${EMAIL.gold};">The Unofficial Country Club</p></td>
+</tr></table>
+</td></tr>
+
+<tr><td style="padding:36px 32px 8px 32px;">
+<p style="${label}color:${EMAIL.orangeDeep};">Order confirmed</p>
+<h1 style="margin:10px 0 0 0;font-family:${EMAIL.serif};font-weight:normal;font-size:38px;line-height:42px;color:${EMAIL.ink};">That&#39;s a dinger.</h1>
+<p style="${body}font-size:17px;line-height:27px;padding-top:14px;">Thanks, ${escapeHtml(firstName)}. We&#39;ve got your order and your payment.</p>
+</td></tr>
+
+<tr><td style="padding:20px 32px 0 32px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${EMAIL.cream}" style="background-color:${EMAIL.cream};border:1px solid ${EMAIL.line};"><tr>
+<td style="padding:16px 20px;"><p style="${label}">Order reference</p>
+<p style="margin:4px 0 0 0;font-family:${EMAIL.serif};font-size:24px;line-height:30px;color:${EMAIL.ink};">${reference}</p></td>
+</tr></table>
+</td></tr>
+
+<tr><td style="padding:24px 32px 0 32px;">
+<p style="${label}padding-bottom:10px;">Your order</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${itemRows}${totalRow}
+<tr><td colspan="3" style="border-top:1px solid ${EMAIL.line};font-size:0;line-height:0;">&nbsp;</td></tr></table>
+</td></tr>
+
+${shipTo}
+<tr><td style="padding:24px 32px 0 32px;">
+<p style="${label}padding-bottom:6px;">What happens next</p>
+<p style="${body}">Everything is made to order. We&#39;ll get yours made and send it to the address above.</p>
+</td></tr>
+
+<tr><td style="padding:28px 32px 36px 32px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${EMAIL.orange}" style="background-color:${EMAIL.orange};">
+<a href="${SITE_URL}/shop" style="display:inline-block;padding:14px 26px;font-family:${EMAIL.sans};font-size:12px;line-height:16px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:${EMAIL.ink};text-decoration:none;">Back to the pro shop</a>
+</td></tr></table>
+<p style="${body}font-size:14px;line-height:22px;color:${EMAIL.muted};padding-top:22px;">Questions about your order? Reply to this email or write to <a href="mailto:${SUPPORT_EMAIL}" style="color:${EMAIL.ink};">${SUPPORT_EMAIL}</a> with your order reference.</p>
+</td></tr>
+
+<tr><td bgcolor="${EMAIL.fairway}" align="center" style="background-color:${EMAIL.fairway};padding:24px 32px;">
+<p style="margin:0;font-family:${EMAIL.serif};font-style:italic;font-size:20px;line-height:26px;color:${EMAIL.gold};">Golf&#39;s supposed to be fun.</p>
+<p style="margin:8px 0 0 0;font-family:${EMAIL.sans};font-size:12px;line-height:18px;color:${EMAIL.cream};"><a href="${SITE_URL}" style="color:${EMAIL.cream};">dingersville.com</a></p>
+</td></tr>
+
+</table>
+</td></tr>
+</table>
+</body>
+</html>`
 
   return {
     to,
-    subject: `Dingersville order received — DING-${reference}`,
+    subject: `Dingersville order received — ${reference}`,
     text,
     html,
   }

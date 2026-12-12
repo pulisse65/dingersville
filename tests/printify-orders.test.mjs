@@ -240,3 +240,31 @@ test('requires Printify order approval to be confirmed manual before fulfilling'
   assert.throws(() => assertManualPrintifyApprovalMode('automatic'), /must be Manual/)
   assert.doesNotThrow(() => assertManualPrintifyApprovalMode('manual'))
 })
+
+test('the confirmation email shows the reference, items and address, and survives missing display data', () => {
+  const withExtras = buildOrderConfirmationEmail(
+    { ...paidSession, amount_total: 6498, currency: 'usd' },
+    id => ({ ...findProduct(id), image: 'https://images.example.com/cap.jpg', priceCents: 2999 }),
+  )
+  const reference = `DING-${paidSession.id.slice(-8).toUpperCase()}`
+  assert.match(withExtras.subject, new RegExp(reference))
+  assert.match(withExtras.html, new RegExp(reference))
+  assert.match(withExtras.html, /Total paid/)
+  assert.match(withExtras.html, /\$64\.98/)
+  assert.match(withExtras.html, /\$59\.98/) // 2 caps at $29.99
+  assert.match(withExtras.html, /src="https:\/\/images\.example\.com\/cap\.jpg"/)
+  assert.match(withExtras.text, /Total paid: \$64\.98/)
+  assert.match(withExtras.text, new RegExp(paidSession.shipping_details.address.line1))
+
+  // No price, no picture, no total: still a complete email, and nothing invented.
+  const bare = buildOrderConfirmationEmail(paidSession, findProduct)
+  assert.match(bare.html, new RegExp(reference))
+  assert.doesNotMatch(bare.html, /Total paid/)
+  assert.doesNotMatch(bare.html, /<img[^>]+images\.example\.com/)
+  assert.doesNotMatch(bare.html, /undefined|null|NaN/)
+  assert.doesNotMatch(bare.text, /undefined|null|NaN/)
+
+  // An image that is not https is never put in the email.
+  const unsafe = buildOrderConfirmationEmail(paidSession, id => ({ ...findProduct(id), image: 'javascript:alert(1)' }))
+  assert.doesNotMatch(unsafe.html, /javascript:/)
+})
