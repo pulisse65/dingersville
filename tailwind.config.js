@@ -25,18 +25,6 @@ module.exports = {
           DEFAULT: token('orange'),
           deep: token('orange-deep'),
         },
-        // Legacy names still used by pages that have not been migrated yet.
-        // They point at the new tokens; delete once nothing references them.
-        brand: {
-          orange: token('orange'),
-          cream: token('cream'),
-          teal: token('fairway'),
-          purple: token('fairway'),
-          deepGreen: token('fairway'),
-          white: '#FFFFFF',
-        },
-        teal: token('putting'),
-        purple: token('gold'),
         // Neutral scale, warmed to sit on cream. Replaces Tailwind's cool gray.
         gray: {
           50: '#F4F2E8',
@@ -97,6 +85,10 @@ module.exports = {
         bump: {
           '0%, 100%': { transform: 'scale(1)' },
           '40%': { transform: 'scale(1.28)' },
+        },
+        'drawer-in': {
+          from: { transform: 'translateX(100%)' },
+          to: { transform: 'translateX(0)' },
         },
         'fade-up': {
           from: { opacity: '0', transform: 'translateY(10px)' },

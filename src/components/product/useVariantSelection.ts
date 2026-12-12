@@ -33,3 +33,17 @@ export function useVariantSelection(product: Product) {
 }
 
 export type VariantSelection = ReturnType<typeof useVariantSelection>
+
+/**
+ * For a product with nothing to choose (one size, at most one colour): the exact
+ * size, colour and variant the product page would add. Null if that combination
+ * does not resolve to a real variant, in which case the shopper must choose.
+ */
+export function resolveOnlyVariant(product: Product): { size: string; color: string; variantId: string } | null {
+  if (product.sizes.length !== 1 || (product.colors?.length ?? 0) > 1) return null
+  const size = product.sizes[0]
+  const color = product.colors?.[0] || product.color
+  const variant = getVariantForSelection(product.variants, size, color)
+  if (hasVariantSelectionOptions(product.variants) && !variant) return null
+  return { size, color, variantId: variant?.id ?? product.printifyVariantId }
+}

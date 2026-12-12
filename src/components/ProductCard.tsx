@@ -5,6 +5,11 @@ import type { Product } from '@/lib/products'
 import { collectionForProduct } from '@/lib/collections'
 import { cardImages, isOnBodyShot } from '@/lib/product-display'
 import { cn } from '@/lib/utils'
+import { useBagUI } from '@/lib/bag-ui'
+import { useCart } from '@/lib/cart'
+import QuickAdd from './product/QuickAdd'
+import { resolveOnlyVariant } from './product/useVariantSelection'
+import { Plus } from './ui/icons'
 import Price from './ui/Price'
 
 export default function ProductCard({
@@ -29,6 +34,20 @@ export default function ProductCard({
   const colorCount = product.colors?.length ?? 0
   // The alternate photo is only fetched once someone actually hovers or focuses the card.
   const [wantsSecondary, setWantsSecondary] = useState(false)
+  const [choosing, setChoosing] = useState(false)
+  const { addToCart } = useCart()
+  const { announceAdded } = useBagUI()
+
+  // Set only when there is nothing to choose; then the card adds that one variant directly.
+  const only = resolveOnlyVariant(product)
+  const quickAdd = () => {
+    if (only) {
+      addToCart(product.id, only.size, only.color, only.variantId)
+      announceAdded(product.id)
+    } else {
+      setChoosing(true)
+    }
+  }
 
   return (
     <article className={cn('group relative', className)}>
@@ -72,6 +91,17 @@ export default function ProductCard({
           {colorCount > 1 && <p className="mt-1 text-sm text-muted">{colorCount} colors</p>}
         </div>
       </Link>
+      {/* Always visible, so touch screens never depend on hover. */}
+      <button
+        type="button"
+        onClick={quickAdd}
+        aria-label={only ? `Add ${product.name} to bag` : `Choose options for ${product.name}`}
+        aria-haspopup={only ? undefined : 'dialog'}
+        className="absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-full bg-cream/95 text-ink shadow-sm ring-1 ring-line transition duration-fast ease-club hover:bg-orange hover:ring-orange"
+      >
+        <Plus className="h-5 w-5" />
+      </button>
+      {choosing && <QuickAdd product={product} onClose={() => setChoosing(false)} />}
     </article>
   )
 }

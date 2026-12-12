@@ -161,12 +161,6 @@
   }
 }
 
-/* Legacy: pages not yet moved to the new system still use .font-brand. */
-.font-brand {
-  font-family: var(--font-display), Georgia, serif;
-  font-weight: 600;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

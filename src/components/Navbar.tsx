@@ -2,6 +2,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { useCallback, useEffect, useState } from 'react'
+import { useBagUI } from '@/lib/bag-ui'
 import { useCart } from '@/lib/cart'
 import { cn } from '@/lib/utils'
 import MobileMenu from './nav/MobileMenu'
@@ -11,6 +12,7 @@ import { FlagBag, Menu, Search } from './ui/icons'
 
 export default function Navbar() {
   const { itemCount } = useCart()
+  const { openBag, isOpen: bagOpen } = useBagUI()
   const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -105,6 +107,14 @@ export default function Navbar() {
             </button>
             <Link
               href="/cart"
+              onClick={event => {
+                // On the bag page itself, or with a modifier key, behave as a normal link.
+                if (router.pathname === '/cart' || event.metaKey || event.ctrlKey || event.shiftKey) return
+                event.preventDefault()
+                openBag()
+              }}
+              aria-haspopup={router.pathname === '/cart' ? undefined : 'dialog'}
+              aria-expanded={router.pathname === '/cart' ? undefined : bagOpen}
               className={cn(iconButton, 'relative -mr-2.5 w-auto gap-2 px-2.5')}
               aria-label={itemCount > 0 ? `Shopping bag, ${itemCount} ${itemCount === 1 ? 'item' : 'items'}` : 'Shopping bag, empty'}
             >

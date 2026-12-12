@@ -1,14 +1,23 @@
-import { GetServerSideProps } from 'next'
+import type { GetServerSideProps } from 'next'
+import Image from 'next/image'
 import { useEffect } from 'react'
-import Link from 'next/link'
-import { useCart } from '@/lib/cart'
 import { Stripe } from 'stripe'
+import Button from '@/components/ui/Button'
+import Container from '@/components/ui/Container'
+import Seo from '@/components/ui/Seo'
+import { useCart } from '@/lib/cart'
+import { SITE } from '@/lib/site'
+import { formatPrice } from '@/lib/utils'
 
+// Only what the page shows is sent to the browser. The Checkout Session itself
+// (customer email, name, shipping address) stays on the server.
 interface SuccessPageProps {
-  session: Stripe.Checkout.Session
+  amountTotal: number
+  /** Matches the reference in the order confirmation email. */
+  reference: string
 }
 
-export default function CheckoutSuccess({ session }: SuccessPageProps) {
+export default function CheckoutSuccess({ amountTotal, reference }: SuccessPageProps) {
   const { clearCart } = useCart()
 
   useEffect(() => {
@@ -16,46 +25,47 @@ export default function CheckoutSuccess({ session }: SuccessPageProps) {
   }, [clearCart])
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="mx-auto max-w-2xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="rounded-2xl border border-gray-200 bg-white p-8 shadow-sm">
-          <div className="text-center">
-            <div className="mx-auto mb-6 h-16 w-16 rounded-full bg-brand-orange/10 flex items-center justify-center">
-              <svg className="h-8 w-8 text-brand-orange" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <h1 className="text-3xl font-bold text-gray-900">Order confirmed!</h1>
-            <p className="mt-3 text-lg text-gray-600">Thanks for your purchase. Your gear is being picked and packed.</p>
-
-            {session?.payment_intent && (
-              <div className="mt-6 rounded-lg border border-gray-200 bg-gray-50 p-4 text-left text-sm">
-                <p className="font-semibold text-gray-700">Order summary</p>
-                <div className="mt-2 space-y-1 text-gray-500">
-                  <p>Amount paid: <span className="font-semibold text-gray-900">
-                    {new Intl.NumberFormat('en-US', { style: 'currency', currency: session.currency || 'usd', minimumFractionDigits: 2 }).format((session.amount_total || 0) / 100)}
-                  </span></p>
-                  <p> receipt: <span className="font-mono text-xs">{[String(session.payment_intent)]}</span></p>
-                </div>
-              </div>
-            )}
-
-            <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-              <Link href="/shop" className="inline-flex items-center rounded-full bg-brand-orange px-8 py-3 text-base font-semibold text-white shadow-sm hover:bg-[#E56A1A] transition-colors">
-                Continue shopping
-              </Link>
-              <Link href="/" className="inline-flex items-center rounded-full border border-gray-300 bg-white px-8 py-3 text-base font-semibold text-gray-700 hover:bg-gray-50 transition-colors">
-                Back to home
-              </Link>
-            </div>
+    <>
+      <Seo title="Order confirmed" noindex />
+      <Container className="py-section-sm">
+        <div className="mx-auto max-w-2xl text-center">
+          <div className="relative mx-auto h-40 w-40">
+            <div aria-hidden="true" className="absolute inset-2 rounded-full bg-gold" />
+            <Image src="/brand/dinger-don-hero.webp" alt="" fill priority sizes="160px" className="object-contain" />
           </div>
+          <p className="eyebrow mt-8 text-orange-deep">Order confirmed</p>
+          <h1 className="mt-4 text-display-lg">That&rsquo;s a dinger.</h1>
+          <p className="mx-auto mt-5 max-w-md text-lead text-ink/80">
+            Thanks for your order. Your gear is made to order, so it&rsquo;s being made for you now. We&rsquo;ll email your confirmation.
+          </p>
+
+          <dl className="mx-auto mt-10 max-w-sm border-t border-ink/15 text-left">
+            <div className="flex items-baseline justify-between gap-6 border-b border-ink/15 py-4">
+              <dt className="eyebrow text-muted">Order reference</dt>
+              <dd className="font-medium tabular-nums">{reference}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-6 border-b border-ink/15 py-4">
+              <dt className="eyebrow text-muted">Amount paid</dt>
+              <dd className="font-medium tabular-nums">{formatPrice(amountTotal)}</dd>
+            </div>
+          </dl>
+
+          <div className="mt-10 flex flex-wrap justify-center gap-3">
+            <Button href="/shop" arrow>Keep shopping</Button>
+            <Button href="/" variant="outline">Back to the clubhouse</Button>
+          </div>
+          <p className="mt-8 text-sm text-muted">
+            Question about your order? Email{' '}
+            <a href={`mailto:${SITE.supportEmail}?subject=${encodeURIComponent(`Order ${reference}`)}`} className="font-medium text-ink underline underline-offset-4">{SITE.supportEmail}</a>{' '}
+            with your order reference.
+          </p>
         </div>
-      </div>
-    </div>
+      </Container>
+    </>
   )
 }
 
-export const getServerSideProps: GetServerSideProps = async ({ query }) => {
+export const getServerSideProps: GetServerSideProps<SuccessPageProps> = async ({ query }) => {
   const sessionId = query.session_id as string
   if (!sessionId) {
     return { redirect: { destination: '/cart', permanent: false } }
@@ -66,7 +76,12 @@ export const getServerSideProps: GetServerSideProps = async ({ query }) => {
     if (!session || session.payment_status !== 'paid') {
       return { redirect: { destination: '/cart', permanent: false } }
     }
-    return { props: { session } }
+    return {
+      props: {
+        amountTotal: session.amount_total ?? 0,
+        reference: `DING-${session.id.slice(-8).toUpperCase()}`,
+      },
+    }
   } catch {
     return { redirect: { destination: '/cart', permanent: false } }
   }
