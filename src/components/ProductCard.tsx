@@ -1,35 +1,69 @@
 import Image from 'next/image'
 import Link from 'next/link'
+import { useState } from 'react'
 import type { Product } from '@/lib/products'
+import { collectionForProduct } from '@/lib/collections'
+import { cardImages, isOnBodyShot } from '@/lib/product-display'
+import { cn } from '@/lib/utils'
+import Price from './ui/Price'
 
-export default function ProductCard({ product }: { product: Product }) {
+export default function ProductCard({
+  product,
+  priority = false,
+  sizes = '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw',
+  className,
+}: {
+  product: Product
+  priority?: boolean
+  sizes?: string
+  className?: string
+}) {
+  const { primary, secondary } = cardImages(product)
+  const collection = collectionForProduct(product.id)
+  // The alternate photo is only fetched once someone actually hovers or focuses the card.
+  const [wantsSecondary, setWantsSecondary] = useState(false)
+
   return (
-    <Link
-      href={`/shop/${product.id}`}
-      className="group overflow-hidden rounded-2xl border border-gray-200 bg-white transition-shadow hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-brand-orange focus:ring-offset-2"
-    >
-      <div className="relative aspect-[4/5] overflow-hidden bg-brand-cream">
-        <Image
-          src={product.image}
-          alt={product.name}
-          fill
-          className="object-cover transition-transform duration-500 group-hover:scale-105"
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-        />
-        <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold shadow-sm">
-          {product.color}
-        </span>
-      </div>
-      <div className="p-4">
-        <p className="text-xs uppercase tracking-wide text-gray-500">Dingersville</p>
-        <h3 className="mt-1 font-brand text-base font-bold text-gray-900 group-hover:text-brand-orange transition-colors">
-          {product.name}
-        </h3>
-        <p className="mt-1 line-clamp-2 text-sm text-gray-500">{product.tagline}</p>
-        <p className="mt-2 font-brand text-lg font-bold text-gray-900">
-          {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(product.priceCents / 100)}
-        </p>
-      </div>
-    </Link>
+    <article className={cn('group relative', className)}>
+      <Link
+        href={`/shop/${product.id}`}
+        className="block rounded-brand"
+        onPointerEnter={event => event.pointerType === 'mouse' && setWantsSecondary(true)}
+        onFocus={() => setWantsSecondary(true)}
+      >
+        <div className="relative aspect-[4/5] overflow-hidden rounded-brand bg-surface ring-1 ring-inset ring-line/70">
+          {/* Product photos are shot on white; multiply lets the cream show through. */}
+          <Image
+            src={primary}
+            alt={product.name}
+            fill
+            priority={priority}
+            sizes={sizes}
+            className="object-contain p-[7%] mix-blend-multiply transition-transform duration-reveal ease-club group-hover:scale-[1.03]"
+          />
+          {secondary && wantsSecondary && (
+            <Image
+              src={secondary}
+              alt=""
+              fill
+              sizes={sizes}
+              className={cn(
+                'bg-surface opacity-0 transition-opacity duration-base ease-club group-hover:opacity-100 group-focus-within:opacity-100',
+                isOnBodyShot(secondary) ? 'object-cover object-top' : 'object-contain p-[7%]',
+              )}
+            />
+          )}
+        </div>
+        <div className="mt-3.5 flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            {collection && <p className="eyebrow mb-1.5 text-muted">{collection.name}</p>}
+            <h3 className="font-body text-[0.9375rem] font-medium leading-snug text-ink">
+              <span className="link-underline pb-0.5">{product.name}</span>
+            </h3>
+          </div>
+          <Price cents={product.priceCents} className="shrink-0 text-[0.9375rem] font-medium text-ink" />
+        </div>
+      </Link>
+    </article>
   )
 }
