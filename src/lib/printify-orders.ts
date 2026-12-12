@@ -428,10 +428,18 @@ export async function fulfillCheckoutSession(
   return { ...order, email: 'sent' }
 }
 
-export function assertManualPrintifyApprovalMode(value: string | undefined): void {
-  if (value !== 'manual') {
-    throw new Error('Printify order approval must be Manual before fulfillment is enabled')
+export type PrintifyApprovalMode = 'manual' | 'automatic'
+
+// The owner's declaration of how the Printify store submits orders (Printify ->
+// Store settings -> Order settings -> Order submission). This code cannot read
+// that setting, so it requires an explicit choice and refuses to run without one:
+//   manual     Orders wait On hold until "Submit order" is clicked in Printify.
+//   automatic  Printify sends each order to production by itself after its delay.
+export function assertPrintifyApprovalMode(value: string | undefined): PrintifyApprovalMode {
+  if (value !== 'manual' && value !== 'automatic') {
+    throw new Error('PRINTIFY_ORDER_APPROVAL_MODE must be "manual" or "automatic", matching the Printify store setting')
   }
+  return value
 }
 
 export async function createPrintifyOrder(

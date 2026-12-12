@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildPrintifyOrderPayload, buildOrderConfirmationEmail, createPrintifyOrder, fulfillCheckoutSession, assertManualPrintifyApprovalMode } from '../src/lib/printify-orders.ts'
+import { buildPrintifyOrderPayload, buildOrderConfirmationEmail, createPrintifyOrder, fulfillCheckoutSession, assertPrintifyApprovalMode } from '../src/lib/printify-orders.ts'
 
 const paidSession = {
   id: 'cs_test_dingersville_123',
@@ -235,10 +235,12 @@ test('fulfillment still succeeds when progress cannot be recorded', async () => 
   assert.deepEqual(result, { orderId: 'printify-order-123', created: true, email: 'sent' })
 })
 
-test('requires Printify order approval to be confirmed manual before fulfilling', () => {
-  assert.throws(() => assertManualPrintifyApprovalMode(undefined), /must be Manual/)
-  assert.throws(() => assertManualPrintifyApprovalMode('automatic'), /must be Manual/)
-  assert.doesNotThrow(() => assertManualPrintifyApprovalMode('manual'))
+test('requires the Printify order approval mode to be declared before fulfilling', () => {
+  assert.throws(() => assertPrintifyApprovalMode(undefined), /must be "manual" or "automatic"/)
+  assert.throws(() => assertPrintifyApprovalMode(''), /must be "manual" or "automatic"/)
+  assert.throws(() => assertPrintifyApprovalMode('Automatic'), /must be "manual" or "automatic"/)
+  assert.equal(assertPrintifyApprovalMode('manual'), 'manual')
+  assert.equal(assertPrintifyApprovalMode('automatic'), 'automatic')
 })
 
 test('the confirmation email shows the reference, items and address, and survives missing display data', () => {
