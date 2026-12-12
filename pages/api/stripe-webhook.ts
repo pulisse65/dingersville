@@ -7,6 +7,7 @@ import {
   createPrintifyOrder,
   fulfillCheckoutSession,
   sendOrderConfirmationEmail,
+  type FulfillmentLedger,
 } from '@/lib/printify-orders'
 
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY
@@ -61,24 +62,30 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
-    const session = event.data.object as Stripe.Checkout.Session
     if (!event.livemode) {
       return res.status(200).json({ received: true, ignored: 'test-mode event' })
     }
-    if (session.payment_status !== 'paid') {
-      return res.status(200).json({ received: true, ignored: 'payment not complete' })
-    }
+    const sessionId = (event.data.object as Stripe.Checkout.Session).id
 
-    const paymentIntentId = typeof session.payment_intent === 'string'
-      ? session.payment_intent
-      : session.payment_intent?.id
-    if (!paymentIntentId) {
-      console.error('Paid Checkout Session has no PaymentIntent to verify')
-      return res.status(500).json({ error: 'Payment state could not be verified' })
-    }
-
+    // The event is only the trigger. Its payload is shaped by the webhook
+    // endpoint's API version, which is set in the Stripe Dashboard and can differ
+    // from this client's pinned version (e.g. 2025-03-31.basil moved
+    // shipping_details under collected_information). Re-reading the session
+    // through the pinned client gives one known shape and the current state.
+    let session: Stripe.Checkout.Session
+    let paymentIntent: Stripe.PaymentIntent
     try {
-      const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge'] })
+      session = await stripe.checkout.sessions.retrieve(sessionId)
+      if (session.payment_status !== 'paid') {
+        return res.status(200).json({ received: true, ignored: 'payment not complete' })
+      }
+
+      const paymentIntentId = typeof session.payment_intent === 'string'
+        ? session.payment_intent
+        : session.payment_intent?.id
+      if (!paymentIntentId) throw new Error('paid Checkout Session has no PaymentIntent')
+
+      paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge'] })
       const latestCharge = typeof paymentIntent.latest_charge === 'string'
         ? await stripe.charges.retrieve(paymentIntent.latest_charge)
         : paymentIntent.latest_charge
@@ -93,14 +100,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(200).json({ received: true, ignored: 'payment is not settled or was refunded' })
       }
     } catch (err) {
-      console.error('Could not verify Checkout Session payment state:', err instanceof Error ? err.message : 'unknown error')
+      console.error(`Could not verify payment state for ${sessionId}:`, err instanceof Error ? err.message : 'unknown error')
       return res.status(500).json({ error: 'Payment state could not be verified; retry is safe' })
     }
 
     const token = process.env.PRINTIFY_API_TOKEN
     const shopId = process.env.PRINTIFY_SHOP_ID
     if (!token || !shopId) {
-      console.error('Printify fulfillment is not configured')
+      console.error(`Printify fulfillment is not configured: missing ${[!token && 'PRINTIFY_API_TOKEN', !shopId && 'PRINTIFY_SHOP_ID'].filter(Boolean).join(' and ')}`)
       return res.status(500).json({ error: 'Fulfillment is not configured' })
     }
     try {
@@ -110,17 +117,37 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(500).json({ error: 'Printify order approval must be set to Manual first' })
     }
 
+    // Progress is kept on the PaymentIntent, so a redelivered event skips whatever
+    // already succeeded and it is visible on the payment in the Stripe Dashboard.
+    const ledger: FulfillmentLedger = {
+      printifyOrderId: paymentIntent.metadata.printify_order_id || undefined,
+      confirmationEmail: paymentIntent.metadata.confirmation_email === 'sent' ? 'sent' : undefined,
+    }
+    const paymentIntentId = paymentIntent.id
+
     try {
       const result = await fulfillCheckoutSession(session, {
         lookupProduct: id => byId(id),
         createOrder: payload => createPrintifyOrder(payload, { token, shopId }),
         sendEmail: sendOrderConfirmationEmail,
+        ledger,
+        recordLedger: async entry => {
+          const metadata: Record<string, string> = {}
+          if (entry.printifyOrderId) metadata.printify_order_id = entry.printifyOrderId
+          if (entry.confirmationEmail) metadata.confirmation_email = entry.confirmationEmail
+          await stripe.paymentIntents.update(paymentIntentId, { metadata })
+        },
       })
-      console.log(`Printify order ${result.orderId} handled for Checkout Session ${session.id}`)
+      console.log(`Printify order ${result.orderId} ${result.created ? 'created' : 'already existed'} for Checkout Session ${session.id}; confirmation email ${result.email}`)
+      if (result.email === 'failed') {
+        // Deliberately still a 200: the order is placed. Resending this event from
+        // the Stripe Dashboard retries only the email.
+        console.error(`Order confirmation email failed for Checkout Session ${session.id}:`, result.emailError)
+      }
     } catch (err) {
-      console.error('Checkout fulfillment failed:', err instanceof Error ? err.message : 'unknown error')
-      // Printify external_id is the Stripe Checkout Session ID, so Stripe retries
-      // safely resolve to the existing Printify order rather than creating a duplicate.
+      console.error(`Checkout fulfillment failed for ${session.id}:`, err instanceof Error ? err.message : 'unknown error')
+      // Safe to retry: the ledger and Printify's duplicate-external_id 409 both
+      // resolve a retry to the existing order instead of creating a second one.
       return res.status(500).json({ error: 'Fulfillment failed; retry is safe' })
     }
   }
