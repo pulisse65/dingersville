@@ -18,7 +18,8 @@ export default function CollectionTiles({ headingLevel = 'h3' }: { headingLevel?
   return (
     <ul className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
       {COLLECTIONS.map((collection, index) => {
-        const cover = byId(collection.coverProductId)
+        // Fall back to any member on sale, so a tile never loses its picture.
+        const cover = byId(collection.coverProductId) ?? collection.productIds.map(id => byId(id)).find(Boolean)
         const count = collection.productIds.filter(id => byId(id)).length
         return (
           <Reveal as="li" key={collection.slug} delay={index * 70}>

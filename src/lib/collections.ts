@@ -15,14 +15,18 @@ export type Collection = {
   productIds: string[]
 }
 
+// A collection may list products the shop is not selling right now (see
+// UNFULFILLABLE_PRINTIFY_IDS in products.ts). Pages skip those, and they return
+// to their collection by themselves once they are sold again. Covers must be
+// products that are on sale.
 export const COLLECTIONS: Collection[] = [
   {
     slug: 'course-essentials',
     number: '01',
     name: 'Course Essentials',
-    blurb: 'Caps, layers and the Dinger Don classics. The stuff that lives in the bag.',
+    blurb: 'Layers, towels and the Dinger Don classics. The stuff that lives in the bag.',
     tone: 'putting',
-    coverProductId: 'hat-001',
+    coverProductId: 'hoodie-001',
     productIds: [
       'hat-001',
       'printify-691d4be5cf0d5102c60df526',
@@ -52,7 +56,7 @@ export const COLLECTIONS: Collection[] = [
     name: 'Out of Office',
     blurb: 'For rounds that start at noon on a Tuesday.',
     tone: 'gold',
-    coverProductId: 'printify-68a3e324865f34cdd60981d4',
+    coverProductId: 'printify-68b8e20091ccadd32e08bfca',
     productIds: [
       'printify-68a3e324865f34cdd60981d4',
       'polo-004',

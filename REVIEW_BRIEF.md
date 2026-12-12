@@ -1,8 +1,8 @@
 # Review brief: "The Unofficial Country Club" redesign
 
-Branch `redesign/unofficial-country-club`, five commits, one per phase. It is
-stacked on `fix/cart-not-cleared-after-checkout` (PR #6), so until #6 merges
-the diff against `main` also shows that fix.
+Branch `redesign/unofficial-country-club`, one commit per phase, now merged up
+with `main` (which includes the cart fix, PR #6, and the hidden unfulfillable
+products, PR #8).
 
 ## What this is
 
@@ -12,7 +12,7 @@ Routes, product data and every backend integration are kept.
 
 ## What must not have changed
 
-`git diff dc0e955 -- pages/api src/lib/cart.tsx src/lib/printify-orders.ts
+`git diff origin/main -- pages/api src/lib/cart.tsx src/lib/printify-orders.ts
 src/lib/printify.ts src/lib/stripe-webhook-guards.ts src/lib/products.ts`
 is empty. Please confirm, and check these three places where the redesign
 touches the money path from the outside:
