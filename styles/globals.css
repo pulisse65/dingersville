@@ -2,69 +2,180 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ------------------------------------------------------------------ *
+ * Dingersville design tokens — the single source of truth.
+ * Colours are RGB channels so Tailwind can apply opacity to them.
+ * Fonts (--font-display, --font-body) are injected by pages/_app.tsx.
+ * ------------------------------------------------------------------ */
 :root {
-  --font-brand: "Chalkboard SE", "Chalkboard", "Comic Sans MS", cursive;
-  --font-body: "Chalkboard SE", "Chalkboard", system-ui, -apple-system, sans-serif;
+  --c-cream: 247 244 233;        /* Clubhouse Cream  #F7F4E9 — page background */
+  --c-surface: 255 253 247;      /* Elevated Surface #FFFDF7 */
+  --c-fairway: 36 75 56;         /* Fairway Green    #244B38 */
+  --c-putting: 168 185 154;      /* Putting Green    #A8B99A */
+  --c-gold: 229 185 78;          /* Golden Hour      #E5B94E */
+  --c-terracotta: 201 102 69;    /* Terracotta       #C96645 */
+  --c-ink: 32 39 32;             /* Deep Ink         #202720 */
+  --c-muted: 104 114 104;        /* Muted Text       #687268 */
+  --c-line: 221 220 209;         /* Border           #DDDCD1 */
+  --c-orange: 244 123 32;        /* Dinger Orange    #F47B20 — the one action colour */
+  --c-orange-deep: 180 80 11;    /* #B4500B — orange for small text on light */
 
-  --color-ink: #1F1B16;
-  --color-cream: #FDF8F0;
-  --color-orange: #F47B20;
-  --color-gold: #D4A017;
-  --color-teal: #14B8A6;
-  --color-plum: #7C3AED;
+  --gutter: clamp(1.125rem, 0.5rem + 2.6vw, 3.5rem);
+  --space-section: clamp(4.5rem, 3rem + 6vw, 9rem);
+  --space-section-sm: clamp(3rem, 2.2rem + 3vw, 5rem);
+  --radius: 3px;
+  --header-h: 4.5rem;
+
+  --dur-fast: 160ms;
+  --dur-base: 280ms;
+  --dur-reveal: 520ms;
+  --ease-club: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Base — Chalkboard for brand text, system stack for body */
-body {
-  font-family: var(--font-body);
-  color: var(--color-ink);
-  background-color: var(--color-cream);
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: calc(var(--header-h) + 1rem);
+  }
+
+  body {
+    font-family: var(--font-body), system-ui, sans-serif;
+    color: rgb(var(--c-ink));
+    background-color: rgb(var(--c-cream));
+    font-feature-settings: 'ss01', 'cv11';
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display), Georgia, serif;
+    font-weight: 500;
+    font-variation-settings: 'SOFT' 50, 'opsz' 144;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: rgb(var(--c-gold));
+    color: rgb(var(--c-ink));
+  }
+
+  /* Orange fails 3:1 against cream as a focus indicator, so focus is green. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-fairway));
+    outline-offset: 3px;
+  }
+  .on-dark :focus-visible {
+    outline-color: rgb(var(--c-gold));
+  }
 }
 
-/* Brand display: Chalkboard Bold for headings, nav, buttons, product names, prices */
+@layer components {
+  /* Small uppercase section label. */
+  .eyebrow {
+    font-family: var(--font-body), system-ui, sans-serif;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  /* Display type outside of h1–h3 (prices, numerals, pull quotes). */
+  .display {
+    font-family: var(--font-display), Georgia, serif;
+    font-weight: 500;
+    font-variation-settings: 'SOFT' 50, 'opsz' 144;
+  }
+
+  /* Underline that draws in from the left on hover/focus. */
+  .link-underline {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-position: 0 100%;
+    background-repeat: no-repeat;
+    background-size: 0% 1px;
+    transition: background-size var(--dur-base) var(--ease-club);
+  }
+  .link-underline:hover,
+  .link-underline:focus-visible,
+  .link-underline[aria-current='page'] {
+    background-size: 100% 1px;
+  }
+
+  /* Vintage print grain. Use on selected brand sections only. */
+  .grain {
+    position: relative;
+  }
+  .grain::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    opacity: 0.16;
+    mix-blend-mode: multiply;
+  }
+  .grain.on-dark::after {
+    opacity: 0.28;
+    mix-blend-mode: soft-light;
+  }
+
+  /* Scroll reveal. Content is visible by default; only elements that the
+     Reveal component has marked as waiting below the fold start hidden. */
+  .reveal[data-reveal='waiting'] {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  .reveal[data-reveal='shown'] {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity var(--dur-reveal) var(--ease-club) var(--reveal-delay, 0ms),
+      transform var(--dur-reveal) var(--ease-club) var(--reveal-delay, 0ms);
+  }
+
+  .skip-link {
+    position: absolute;
+    left: 1rem;
+    top: -100px;
+    z-index: 100;
+    padding: 0.75rem 1rem;
+    background: rgb(var(--c-ink));
+    color: rgb(var(--c-cream));
+    font-size: 0.875rem;
+    font-weight: 600;
+    border-radius: var(--radius);
+  }
+  .skip-link:focus {
+    top: 1rem;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Legacy: pages not yet moved to the new system still use .font-brand. */
 .font-brand {
-  font-family: var(--font-brand);
-  font-weight: 700;
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 600;
 }
 
-/* Brand body: Chalkboard regular for paragraphs */
-.font-brand-body {
-  font-family: var(--font-brand);
-  font-weight: 400;
-}
-
-/* Remove default Inter stuff */
-.font-inter {
-  font-family: var(--font-body);
-}
-
-/* Focus — orange ring */
-:focus-visible {
-  outline: 2px solid var(--color-orange);
-  outline-offset: 2px;
-}
-
-/* Skip link */
-.skip-link {
-  position: absolute;
-  top: -100%;
-  left: 16px;
-  z-index: 9999;
-  padding: 8px 16px;
-  background: var(--color-orange);
-  color: white;
-  font-family: var(--font-brand);
-  font-weight: 700;
-  border-radius: 4px;
-}
-.skip-link:focus {
-  top: 16px;
-}
-
-/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal[data-reveal='waiting'] {
+    opacity: 1;
+    transform: none;
   }
 }

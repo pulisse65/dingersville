@@ -4,8 +4,6 @@ import Link from 'next/link'
 export default function Hero() {
   return (
     <section className="relative overflow-hidden bg-cream">
-      {/* Skip link */}
-      <a href="#main-content" className="skip-link">Skip to content</a>
 
       <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:px-8 sm:py-28 lg:py-36">
         <div className="grid gap-12 lg:grid-cols-2 lg:gap-x-16 lg:gap-y-16">

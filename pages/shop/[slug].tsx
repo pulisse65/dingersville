@@ -42,8 +42,6 @@ export default function ProductPage({ product }: ProductPageProps) {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Skip link */}
-      <a href="#main-content" className="skip-link">Skip to content</a>
 
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
         <Link href="/shop" className="inline-flex items-center text-sm text-gray-500 hover:text-orange transition-colors mb-6">

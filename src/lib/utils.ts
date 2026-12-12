@@ -5,14 +5,8 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-export const BRAND_COLORS = {
-  orange: '#F47B20',
-  teal: '#14B8A6',
-  purple: '#7C3AED',
-  deepGreen: '#1A4D2E',
-  cream: '#FDF8F0',
-  white: '#FFFFFF',
-  dark: '#1A1A1A',
-  gray: '#6B7280',
-  lightGray: '#F3F4F6',
+const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 })
+
+export function formatPrice(cents: number): string {
+  return usd.format(cents / 100)
 }
