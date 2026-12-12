@@ -111,15 +111,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     })
   } catch (err) {
     console.error(err instanceof Error ? err.message : 'Shipping quote failed')
+    const detail = err instanceof ShippingQuoteError ? err.detail : 'unknown'
     if (err instanceof ShippingQuoteError && err.kind === 'rejected') {
       return res.status(409).json({
         error: 'We couldn’t work out shipping for something in your bag. Please email support@dingersville.com and we’ll sort it out.',
         code: 'shipping_rejected',
+        detail,
       })
     }
     return res.status(503).json({
       error: 'We couldn’t work out shipping just now. Please try again in a moment.',
       code: 'shipping_unavailable',
+      detail,
     })
   }
 

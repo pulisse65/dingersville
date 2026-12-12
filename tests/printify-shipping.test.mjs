@@ -82,7 +82,7 @@ test('does not retry a request Printify rejects, and keeps its reason for the lo
       ...credentials,
       fetcher: async () => { calls++; return reply({ code: 0, message: 'Product with id "x" is missing.' }, 404) },
     }),
-    err => err instanceof ShippingQuoteError && err.kind === 'rejected' && err.status === 404 && /HTTP 404 \(code 0: Product with id "x" is missing\.\)/.test(err.message),
+    err => err instanceof ShippingQuoteError && err.kind === 'rejected' && err.status === 404 && err.detail === 'printify_http_404_code_0' && /HTTP 404 \(code 0: Product with id "x" is missing\.\)/.test(err.message),
   )
   assert.equal(calls, 1)
 })
@@ -99,7 +99,7 @@ test('never charges a quote that is missing, fractional, negative or absurd', as
 
 test('refuses to ask without credentials or exact variants, and never calls Printify', async () => {
   const fetcher = async () => { throw new Error('must not be called') }
-  await assert.rejects(quoteStandardShipping(items, { token: '', shopId: 'x', fetcher }), ShippingQuoteError)
+  await assert.rejects(quoteStandardShipping(items, { token: '', shopId: 'x', fetcher }), err => err instanceof ShippingQuoteError && err.detail === 'not_configured')
   await assert.rejects(quoteStandardShipping([], { ...credentials, fetcher }), ShippingQuoteError)
   await assert.rejects(quoteStandardShipping([{ printifyProductId: 'p', printifyVariantId: NaN, quantity: 1 }], { ...credentials, fetcher }), ShippingQuoteError)
   await assert.rejects(quoteStandardShipping([{ printifyProductId: 'p', printifyVariantId: 5, quantity: 0 }], { ...credentials, fetcher }), ShippingQuoteError)

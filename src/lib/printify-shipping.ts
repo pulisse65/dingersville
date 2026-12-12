@@ -14,11 +14,14 @@ export type ShippingQuoteItem = {
 export class ShippingQuoteError extends Error {
   kind: 'unavailable' | 'rejected'
   status?: number
-  constructor(kind: 'unavailable' | 'rejected', message: string, status?: number) {
+  // A short machine-readable cause that is safe to show outside the server log.
+  detail: string
+  constructor(kind: 'unavailable' | 'rejected', message: string, status?: number, detail?: string) {
     super(message)
     this.name = 'ShippingQuoteError'
     this.kind = kind
     this.status = status
+    this.detail = detail ?? (status !== undefined ? `printify_http_${status}` : kind)
   }
 }
 
@@ -33,12 +36,12 @@ export async function quoteStandardShipping(
   items: ShippingQuoteItem[],
   options: { token: string; shopId: string; fetcher?: typeof fetch; timeoutMs?: number; attempts?: number },
 ): Promise<number> {
-  if (!options.token || !options.shopId) throw new ShippingQuoteError('rejected', 'Printify API credentials are not configured')
-  if (items.length === 0) throw new ShippingQuoteError('rejected', 'Shipping quote needs at least one item')
+  if (!options.token || !options.shopId) throw new ShippingQuoteError('rejected', 'Printify API credentials are not configured', undefined, 'not_configured')
+  if (items.length === 0) throw new ShippingQuoteError('rejected', 'Shipping quote needs at least one item', undefined, 'no_items')
   for (const item of items) {
     if (!item.printifyProductId || !Number.isSafeInteger(item.printifyVariantId) || item.printifyVariantId <= 0 ||
       !Number.isInteger(item.quantity) || item.quantity < 1) {
-      throw new ShippingQuoteError('rejected', 'Shipping quote item is missing its exact Printify product variant')
+      throw new ShippingQuoteError('rejected', 'Shipping quote item is missing its exact Printify product variant', undefined, 'invalid_item')
     }
   }
 
@@ -60,7 +63,7 @@ export async function quoteStandardShipping(
     } catch (err) {
       lastError = err instanceof ShippingQuoteError
         ? err
-        : new ShippingQuoteError('unavailable', `Printify shipping quote could not be requested (${err instanceof Error ? err.name : 'unknown error'})`)
+        : new ShippingQuoteError('unavailable', `Printify shipping quote could not be requested (${err instanceof Error ? err.name : 'unknown error'})`, undefined, 'no_response')
       if (lastError.kind === 'rejected') break
     }
   }
@@ -108,12 +111,13 @@ async function requestQuote(
       temporary ? 'unavailable' : 'rejected',
       `Printify shipping quote failed with HTTP ${response.status}${detail ? ` (${detail})` : ''}`,
       response.status,
+      `printify_http_${response.status}${code !== undefined ? `_code_${code}` : ''}`,
     )
   }
 
   const cents = result.standard
   if (typeof cents !== 'number' || !Number.isSafeInteger(cents) || cents < 0 || cents > MAX_SHIPPING_CENTS) {
-    throw new ShippingQuoteError('rejected', 'Printify shipping quote returned no usable standard rate', response.status)
+    throw new ShippingQuoteError('rejected', 'Printify shipping quote returned no usable standard rate', response.status, 'no_standard_rate')
   }
   return cents
 }
