@@ -18,18 +18,28 @@ type CheckoutSession = {
     name?: string | null
     phone?: string | null
   } | null
-  shipping_details?: {
-    name?: string | null
-    address?: {
-      line1?: string | null
-      line2?: string | null
-      city?: string | null
-      state?: string | null
-      postal_code?: string | null
-      country?: string | null
-    } | null
-  } | null
+  // Stripe API versions before 2025-03-31.basil put shipping details here...
+  shipping_details?: ShippingDetails | null
+  // ...and 2025-03-31.basil onwards moved them here. Webhook payloads follow the
+  // webhook endpoint's API version, not this code's SDK version, so accept both.
+  collected_information?: { shipping_details?: ShippingDetails | null } | null
   metadata?: { items?: string | null } | null
+}
+
+type ShippingDetails = {
+  name?: string | null
+  address?: {
+    line1?: string | null
+    line2?: string | null
+    city?: string | null
+    state?: string | null
+    postal_code?: string | null
+    country?: string | null
+  } | null
+}
+
+function shippingDetails(session: CheckoutSession): ShippingDetails | null {
+  return session.shipping_details ?? session.collected_information?.shipping_details ?? null
 }
 
 type CheckoutItem = { p?: string; v?: string; q?: number; productId?: string; variantId?: string; qty?: number }
@@ -123,14 +133,14 @@ function customerEmail(session: CheckoutSession): string {
 }
 
 function customerName(session: CheckoutSession): string {
-  const name = session.shipping_details?.name ?? session.customer_details?.name
+  const name = shippingDetails(session)?.name ?? session.customer_details?.name
   if (!name?.trim()) throw new Error('Checkout Session has no shipping recipient name')
   return name.trim()
 }
 
 export function buildPrintifyOrderPayload(session: CheckoutSession, lookupProduct: ProductLookup): PrintifyOrderPayload {
   const items = resolveCheckoutItems(session, lookupProduct)
-  const shipping = session.shipping_details?.address
+  const shipping = shippingDetails(session)?.address
   if (!shipping?.line1 || !shipping.city || !shipping.postal_code || !shipping.country) {
     throw new Error(`Checkout Session ${session.id} has incomplete shipping address`)
   }
@@ -201,19 +211,66 @@ export function buildOrderConfirmationEmail(session: CheckoutSession, lookupProd
   }
 }
 
+// What has already been done for this payment. The webhook keeps it in the
+// PaymentIntent's metadata so a redelivered event does not repeat finished work.
+export type FulfillmentLedger = {
+  printifyOrderId?: string
+  confirmationEmail?: 'sent' | 'failed'
+}
+
+export type FulfillmentResult = {
+  orderId: string
+  created: boolean
+  email: 'sent' | 'already-sent' | 'failed'
+  emailError?: string
+}
+
 export async function fulfillCheckoutSession(
   session: CheckoutSession,
   dependencies: {
     lookupProduct: ProductLookup
     createOrder: (payload: PrintifyOrderPayload) => Promise<{ orderId: string; created: boolean }>
     sendEmail: (message: ReturnType<typeof buildOrderConfirmationEmail>) => Promise<void>
+    ledger?: FulfillmentLedger
+    recordLedger?: (entry: FulfillmentLedger) => Promise<void>
   },
-): Promise<{ orderId: string; created: boolean }> {
+): Promise<FulfillmentResult> {
+  // Build both up front: every validation failure happens before any side effect.
   const payload = buildPrintifyOrderPayload(session, dependencies.lookupProduct)
   const message = buildOrderConfirmationEmail(session, dependencies.lookupProduct)
-  const order = await dependencies.createOrder(payload)
-  await dependencies.sendEmail(message)
-  return order
+  const ledger = dependencies.ledger ?? {}
+  const record = async (entry: FulfillmentLedger) => {
+    try {
+      await dependencies.recordLedger?.(entry)
+    } catch (err) {
+      // Best effort. Printify's duplicate-external_id 409 still prevents a second order.
+      console.error('Could not record fulfillment progress:', err instanceof Error ? err.message : 'unknown error')
+    }
+  }
+
+  let order: { orderId: string; created: boolean }
+  if (ledger.printifyOrderId) {
+    order = { orderId: ledger.printifyOrderId, created: false }
+  } else {
+    order = await dependencies.createOrder(payload)
+    await record({ printifyOrderId: order.orderId })
+  }
+
+  if (ledger.confirmationEmail === 'sent') {
+    return { ...order, email: 'already-sent' }
+  }
+
+  // The order exists at this point. A mail problem must not turn the webhook into
+  // a failure: that would make Stripe retry (and eventually disable) the endpoint
+  // that fulfillment depends on.
+  try {
+    await dependencies.sendEmail(message)
+  } catch (err) {
+    await record({ confirmationEmail: 'failed' })
+    return { ...order, email: 'failed', emailError: err instanceof Error ? err.message : 'unknown error' }
+  }
+  await record({ confirmationEmail: 'sent' })
+  return { ...order, email: 'sent' }
 }
 
 export function assertManualPrintifyApprovalMode(value: string | undefined): void {
@@ -240,7 +297,13 @@ export async function createPrintifyOrder(
     },
   )
 
-  let result: { id?: string; order?: { id?: string } } = {}
+  let result: {
+    id?: string
+    order?: { id?: string }
+    code?: number
+    message?: string
+    errors?: { reason?: string; code?: number }
+  } = {}
   try {
     result = await response.json() as typeof result
   } catch {
@@ -252,7 +315,14 @@ export async function createPrintifyOrder(
     if (!orderId) throw new Error('Printify reported a duplicate order without an order ID')
     return { orderId, created: false }
   }
-  if (!response.ok) throw new Error(`Printify order creation failed with HTTP ${response.status}`)
+  if (!response.ok) {
+    // Printify's code and reason name the rejected field (e.g. an unknown variant);
+    // without them a failure cannot be diagnosed from the function log.
+    const code = result.errors?.code ?? result.code
+    const reason = (result.errors?.reason ?? result.message ?? '').slice(0, 300)
+    const detail = [code !== undefined ? `code ${code}` : '', reason].filter(Boolean).join(': ')
+    throw new Error(`Printify order creation failed with HTTP ${response.status}${detail ? ` (${detail})` : ''}`)
+  }
   if (!result.id) throw new Error('Printify order creation returned no order ID')
   return { orderId: result.id, created: true }
 }
@@ -268,6 +338,9 @@ export async function sendOrderConfirmationEmail(message: ReturnType<typeof buil
     port,
     secure: port === 465,
     auth: { user: from, pass: password },
+    connectionTimeout: 5000,
+    greetingTimeout: 5000,
+    socketTimeout: 8000,
   })
   await transporter.sendMail({
     from: `Dingersville <${from}>`,

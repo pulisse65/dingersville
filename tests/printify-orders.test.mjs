@@ -121,29 +121,118 @@ test('treats Printify duplicate-external-ID response as an existing order, not a
   assert.deepEqual(result, { orderId: 'printify-order-existing', created: false })
 })
 
-test('retry after email failure reuses the Printify order ID and retries confirmation', async () => {
+// Stripe API 2025-03-31.basil moved shipping_details under collected_information.
+// A webhook endpoint on that version (or later) delivers this shape no matter
+// which API version the server's SDK client pins.
+const { shipping_details: legacyShipping, ...sessionWithoutLegacyShipping } = paidSession
+const basilSession = {
+  ...sessionWithoutLegacyShipping,
+  collected_information: { shipping_details: legacyShipping },
+}
+
+test('reads the shipping address from a basil-or-later Checkout Session payload', () => {
+  assert.equal(basilSession.shipping_details, undefined)
+  assert.deepEqual(
+    buildPrintifyOrderPayload(basilSession, findProduct),
+    buildPrintifyOrderPayload(paidSession, findProduct),
+  )
+  assert.equal(buildOrderConfirmationEmail(basilSession, findProduct).to, 'customer@example.com')
+})
+
+test('still refuses a session that has no shipping address in either location', () => {
+  assert.throws(
+    () => buildPrintifyOrderPayload(sessionWithoutLegacyShipping, findProduct),
+    /incomplete shipping address/,
+  )
+})
+
+test('reports why Printify rejected an order, not only the status code', async () => {
+  const payload = buildPrintifyOrderPayload(paidSession, findProduct)
+  await assert.rejects(
+    createPrintifyOrder(payload, {
+      token: 'test-printify-token',
+      shopId: 'test-shop-42',
+      fetcher: async () => new Response(JSON.stringify({
+        status: 'error',
+        code: 8103,
+        message: 'Validation failed.',
+        errors: { reason: 'line_items.0.variant_id is invalid', code: 8103 },
+      }), { status: 400 }),
+    }),
+    /HTTP 400 \(code 8103: line_items\.0\.variant_id is invalid\)/,
+  )
+})
+
+test('a failed confirmation email does not fail fulfillment once the order exists', async () => {
+  const recorded = []
+  const result = await fulfillCheckoutSession(paidSession, {
+    lookupProduct: findProduct,
+    createOrder: async () => ({ orderId: 'printify-order-123', created: true }),
+    sendEmail: async () => { throw new Error('SMTP unavailable') },
+    recordLedger: async entry => { recorded.push(entry) },
+  })
+
+  assert.deepEqual(result, {
+    orderId: 'printify-order-123',
+    created: true,
+    email: 'failed',
+    emailError: 'SMTP unavailable',
+  })
+  assert.deepEqual(recorded, [{ printifyOrderId: 'printify-order-123' }, { confirmationEmail: 'failed' }])
+})
+
+test('a redelivered event reuses the recorded order and only retries the email', async () => {
   let printifyCreates = 0
   let emailAttempts = 0
-  const createOrder = async () => {
-    printifyCreates += 1
-    return printifyCreates === 1
-      ? { orderId: 'printify-order-123', created: true }
-      : { orderId: 'printify-order-123', created: false }
-  }
-  const sendEmail = async () => {
-    emailAttempts += 1
-    if (emailAttempts === 1) throw new Error('SMTP unavailable')
-  }
+  const recorded = []
+  const result = await fulfillCheckoutSession(paidSession, {
+    lookupProduct: findProduct,
+    createOrder: async () => { printifyCreates += 1; return { orderId: 'should-not-be-used', created: true } },
+    sendEmail: async () => { emailAttempts += 1 },
+    ledger: { printifyOrderId: 'printify-order-123' },
+    recordLedger: async entry => { recorded.push(entry) },
+  })
 
+  assert.deepEqual(result, { orderId: 'printify-order-123', created: false, email: 'sent' })
+  assert.equal(printifyCreates, 0)
+  assert.equal(emailAttempts, 1)
+  assert.deepEqual(recorded, [{ confirmationEmail: 'sent' }])
+})
+
+test('a redelivered event after full success creates nothing and sends nothing', async () => {
+  let sideEffects = 0
+  const result = await fulfillCheckoutSession(paidSession, {
+    lookupProduct: findProduct,
+    createOrder: async () => { sideEffects += 1; return { orderId: 'x', created: true } },
+    sendEmail: async () => { sideEffects += 1 },
+    ledger: { printifyOrderId: 'printify-order-123', confirmationEmail: 'sent' },
+  })
+
+  assert.deepEqual(result, { orderId: 'printify-order-123', created: false, email: 'already-sent' })
+  assert.equal(sideEffects, 0)
+})
+
+test('an order that cannot be validated causes no order and no email', async () => {
+  let sideEffects = 0
   await assert.rejects(
-    fulfillCheckoutSession(paidSession, { lookupProduct: findProduct, createOrder, sendEmail }),
-    /SMTP unavailable/,
+    fulfillCheckoutSession(sessionWithoutLegacyShipping, {
+      lookupProduct: findProduct,
+      createOrder: async () => { sideEffects += 1; return { orderId: 'x', created: true } },
+      sendEmail: async () => { sideEffects += 1 },
+    }),
+    /incomplete shipping address/,
   )
-  const result = await fulfillCheckoutSession(paidSession, { lookupProduct: findProduct, createOrder, sendEmail })
+  assert.equal(sideEffects, 0)
+})
 
-  assert.deepEqual(result, { orderId: 'printify-order-123', created: false })
-  assert.equal(printifyCreates, 2)
-  assert.equal(emailAttempts, 2)
+test('fulfillment still succeeds when progress cannot be recorded', async () => {
+  const result = await fulfillCheckoutSession(paidSession, {
+    lookupProduct: findProduct,
+    createOrder: async () => ({ orderId: 'printify-order-123', created: true }),
+    sendEmail: async () => {},
+    recordLedger: async () => { throw new Error('metadata write not permitted') },
+  })
+  assert.deepEqual(result, { orderId: 'printify-order-123', created: true, email: 'sent' })
 })
 
 test('requires Printify order approval to be confirmed manual before fulfilling', () => {
