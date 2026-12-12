@@ -5,7 +5,9 @@ import ProductCard from './ProductCard'
 const FEATURED_IDS = ['polo-001', 'hat-001', 'short-001', 'polo-002']
 
 export default function FeaturedProducts() {
-  const featured = PRODUCTS.filter(p => FEATURED_IDS.includes(p.id))
+  // Featured picks first; if some are no longer sold, fill the row from the rest of the shop.
+  const picks = PRODUCTS.filter(p => FEATURED_IDS.includes(p.id))
+  const featured = [...picks, ...PRODUCTS.filter(p => !FEATURED_IDS.includes(p.id))].slice(0, 4)
 
   return (
     <section className="border-t border-gray-200 bg-white">

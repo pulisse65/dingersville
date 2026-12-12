@@ -209,10 +209,27 @@ const POLO_NAMES = new Set([
   'Golfing Animal Dinger',
 ])
 
-const AVAILABLE_CORE_PRODUCTS = CORE_PRODUCTS.filter(product => !REMOVED_PRODUCT_NAMES.has(product.name))
+// Printify products the storefront must not sell because an order for them
+// cannot be fulfilled. Checked against the Printify store on 2026-12-12:
+// the first three no longer exist there (order creation returns HTTP 404
+// "Product ... is missing"), and Aloha Dinger has no variants in stock.
+// Matched by Printify ID, not name, so a hidden core product cannot reappear
+// under its Printify listing name. Remove an ID only after confirming the
+// product exists in Printify again under that same ID.
+const UNFULFILLABLE_PRINTIFY_IDS = new Set([
+  '68ce1e546d18a047f20632be', // Dinger Cap (Dinger Don Hat)
+  '68ce192cc2eb10522b011c98', // Golf Cart Dinger Don
+  '68ce147899d4ee898b0427f9', // Cream Color Dinger Don
+  '68a3e324865f34cdd60981d4', // Aloha Dinger
+])
+
+const AVAILABLE_CORE_PRODUCTS = CORE_PRODUCTS
+  .filter(product => !REMOVED_PRODUCT_NAMES.has(product.name))
+  .filter(product => !UNFULFILLABLE_PRINTIFY_IDS.has(product.printifyId))
 
 const EXTRA_PRODUCTS: Product[] = PRINTIFY_PRODUCTS
   .filter(printify => !REMOVED_PRODUCT_NAMES.has(printify.name))
+  .filter(printify => !UNFULFILLABLE_PRINTIFY_IDS.has(printify.printifyId))
   .filter(printify => !AVAILABLE_CORE_PRODUCTS.some(core => core.printifyId === printify.printifyId))
   .map((printify, index) => ({
     id: `printify-${printify.printifyId}`,
