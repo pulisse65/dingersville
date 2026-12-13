@@ -16,7 +16,7 @@ const FACTS = [
   },
   {
     title: 'Shipping cost and tax',
-    body: 'Both are calculated at checkout from your shipping address, before you pay.',
+    body: 'Shipping is worked out from what’s in your bag, and tax from your shipping address. Both are shown at checkout, before you pay.',
   },
   {
     title: 'Order confirmation',
