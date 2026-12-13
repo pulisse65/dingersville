@@ -14,7 +14,7 @@ export const PRINTIFY_PRODUCTS: PrintifyProduct[] =
     "name": "Bomber Dinger Polo",
     "tagline": "Bomber Dinger Polo",
     "description": "This lightweight polo brings quiet personality to warm-weather days. The all-over print folds tiny celestial and botanical motifs into a dark backdrop, so it reads refined at a glance and reveals playful detail up close. Breathable, quick-drying polyester keeps the silhouette crisp whether you’re commuting, on a patio, or headed to a relaxed meet-up. The pointed collar and three-button placket give a smart frame without feeling stiff—wear it buttoned for structure or open at the throat for a breezier vibe. Subtle thread-and-button options let you choose how bold the contrast will be against the print, so the piece feels like it was tailored to your rhythm.<br/><br/>Slip it on for long, su...",
-    "priceCents": 4999,
+    "priceCents": 5499,
     "currency": "usd",
     "color": "Multi",
     "colors": [
