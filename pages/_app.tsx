@@ -4,6 +4,7 @@ import { DM_Sans, Fraunces } from 'next/font/google'
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import CartDrawer from '@/components/bag/CartDrawer'
+import ElevenLabsWidget from '@/components/ElevenLabsWidget'
 import { SITE, absoluteUrl } from '@/lib/site'
 import { CartProvider } from '@/lib/cart'
 import { BagUIProvider } from '@/lib/bag-ui'
@@ -58,6 +59,7 @@ export default function App({ Component, pageProps }: AppProps) {
       </main>
       <Footer />
       <CartDrawer />
+      <ElevenLabsWidget />
       </BagUIProvider>
     </CartProvider>
   )

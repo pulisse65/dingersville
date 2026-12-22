@@ -150,6 +150,17 @@
   .skip-link:focus {
     top: 1rem;
   }
+
+  /* Keep the support widget above page chrome, but under the header and overlays. */
+  elevenlabs-convai.elevenlabs-widget {
+    z-index: 45;
+  }
+
+  @media (max-width: 1023px) {
+    html[data-sticky-bag='true'] elevenlabs-convai.elevenlabs-widget {
+      bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+    }
+  }
 }
 
 @layer utilities {

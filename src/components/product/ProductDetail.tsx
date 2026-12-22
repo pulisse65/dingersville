@@ -53,6 +53,16 @@ export default function ProductDetail({ product }: { product: Product }) {
     return () => observer.disconnect()
   }, [])
 
+  // Lets the global support widget sit above the sticky bar only while it is shown.
+  useEffect(() => {
+    const root = document.documentElement
+    if (stickyVisible) root.dataset.stickyBag = 'true'
+    else delete root.dataset.stickyBag
+    return () => {
+      delete root.dataset.stickyBag
+    }
+  }, [stickyVisible])
+
   const add = () => {
     if (!selection.canAdd) {
       setSizeError(true)
